@@ -19,7 +19,7 @@ classifiers = [
 ]
 license = { file = "LICENSE" }
 dependencies = [
-  "discord.py[voice]>=2.6.0",
+  "discord.py[voice]>=2.7.0",
   "python-dotenv>=1.0",
   "aiofiles>=23.2",
   "loguru>=0.7",

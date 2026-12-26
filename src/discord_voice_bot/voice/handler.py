@@ -208,7 +208,14 @@ class VoiceHandler(VoiceHandlerInterface):
         # The tasks list will be populated by external components
 
     async def _start_workers(self, start_player: bool = True) -> None:
-        """Start the worker tasks for processing queues."""
+        """Start the worker tasks for processing queues, unless they are already running.
+
+        Startup calls this more than once, and so does every reconnect. A second player on the
+        same queue would stop whatever the first one is playing.
+        """
+        if self.task_manager.get_active_task_count() > 0:
+            logger.debug("Worker tasks already running")
+            return
         try:
             # Create workers
             synthesizer_worker = SynthesizerWorker(self, self.config)

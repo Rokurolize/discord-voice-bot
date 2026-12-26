@@ -84,7 +84,7 @@ class BotManager:
             else "{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} | {message}",
             colorize=colorize,
             backtrace=True,
-            diagnose=True,
+            diagnose=False,  # True prints variable values, which can include the token
         )
 
         # File logging if configured - get log file from environment variable directly
@@ -101,7 +101,7 @@ class BotManager:
                 retention="1 week",
                 compression="gz",
                 backtrace=True,
-                diagnose=True,
+                diagnose=False,
             )
 
             logger.info(f"File logging enabled: {log_path}")
