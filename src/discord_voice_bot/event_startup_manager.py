@@ -164,33 +164,25 @@ class StartupManager:
             return False
 
     async def _sync_slash_commands(self) -> None:
-        """Sync slash commands with Discord."""
+        """Publish the slash commands to the target server only.
+
+        A global sync replaces every global command of the application, including those of
+        other programs that share it, so the global list is never touched. Keeping our
+        commands server-scoped also stops us from answering a global command of the same name.
+        """
         try:
-            logger.info("🔧 Syncing slash commands with Discord...")
-
-            # First try syncing globally
-            synced = await self.bot.tree.sync()
-            logger.info(f"✅ Successfully synced {len(synced)} slash commands globally with Discord")
-
-            # Log the synced commands for debugging
-            for cmd in synced:
-                logger.debug(f"  - Synced command: /{cmd.name} - {cmd.description}")
-
+            guild = discord.Object(id=self._config_manager.get_target_guild_id())
+            enabled = bool(self._config_manager.get("sync_slash_commands", True)) and guild.id > 0
+            if enabled:
+                self.bot.tree.copy_global_to(guild=guild)
+            self.bot.tree.clear_commands(guild=None)
+            if not enabled:
+                logger.info("Slash commands are not published (SYNC_SLASH_COMMANDS is off or TARGET_GUILD_ID is not set)")
+                return
+            synced = await self.bot.tree.sync(guild=guild)
+            logger.info(f"✅ Successfully synced {len(synced)} slash commands to server {guild.id}")
         except Exception as e:
-            logger.error(f"❌ Failed to sync slash commands globally: {e}")
-
-            # Try syncing to current guild only as fallback
-            try:
-                if self.bot.guilds:
-                    guild = self.bot.guilds[0]
-                    logger.info(f"🔄 Attempting guild-only sync to {guild.name}...")
-                    guild_synced = await self.bot.tree.sync(guild=guild)
-                    logger.info(f"✅ Successfully synced {len(guild_synced)} slash commands to guild {guild.name}")
-                else:
-                    logger.warning("⚠️ No guilds available for guild-only sync")
-            except Exception as guild_e:
-                logger.error(f"❌ Failed to sync slash commands to guild: {guild_e}")
-                logger.warning("⚠️ Slash commands may not be available until next restart")
+            logger.error(f"❌ Failed to sync slash commands: {e}")
 
     def _log_troubleshooting_tips(self) -> None:
         """Log troubleshooting tips for connection failures."""

@@ -7,6 +7,7 @@ use context7 get-library-docs, "context7CompatibleLibraryID": "/rapptz/discord.p
 ## Project Structure & Module Organization
 - `src/discord_voice_bot/`: core package and entrypoint (`__main__.py`).
 - `src/discord_voice_bot/voice/`: voice pipeline, queues, workers, and health.
+- `src/discord_voice_bot/irodori/`: Irodori-TTS launcher and HTTP bridge; `bridge.py` runs in the Irodori install's Python, so keep its top-level imports to the standard library.
 - `src/discord_voice_bot/slash/`: slash commands, autocomplete, and embeds.
 - `tests/`: pytest suite (async enabled); config lives in `pyproject.toml`.
 - `test_discord_api/`: optional manual API checks (needs bot token; not part of default run).
@@ -40,7 +41,7 @@ use context7 get-library-docs, "context7CompatibleLibraryID": "/rapptz/discord.p
 - Before requesting review: `uv run poe check` must pass; update/ add tests for changed behavior.
 
 ## Security & Configuration Tips
-- Copy `.env.example` → `.env`; set `DISCORD_BOT_TOKEN`, `TARGET_VOICE_CHANNEL_ID`, and TTS settings (`TTS_ENGINE`, `VOICEVOX_URL`/`AIVIS_URL`).
+- Copy `.env.example` → `.env`; set `DISCORD_BOT_TOKEN`, `TARGET_VOICE_CHANNEL_ID`, and TTS settings (`TTS_ENGINE`, `IRODORI_TTS_DIR`, `VOICEVOX_URL`/`AIVIS_URL`).
 - Never commit secrets; `.env` is gitignored. Ensure Discord "Message Content Intent" is enabled for the bot.
 
 - Test mode is enabled by setting the `TEST_MODE` environment variable (e.g., `TEST_MODE=true`) or by instantiating with `ConfigManagerImpl(test_mode=True)`.

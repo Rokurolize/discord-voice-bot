@@ -42,7 +42,7 @@ class SlashCommandRegistry:
         logger.info("Slash command registry initialized")
 
     async def register_slash_commands(self) -> None:
-        """Register all slash commands with Discord."""
+        """Register all slash commands in the local tree; StartupManager publishes them."""
         try:
             logger.info("🔧 Registering slash commands...")
 
@@ -57,9 +57,6 @@ class SlashCommandRegistry:
 
             # Register utility commands
             await self._register_util()
-
-            # Sync with Discord
-            await self._sync()
 
             logger.info(f"✅ Successfully registered {len(self._registered)} slash commands")
 
@@ -141,34 +138,6 @@ class SlashCommandRegistry:
             await _get_handler("test_tts")(interaction, self.bot, text)
 
         self._registered["test"] = {"handler": _get_handler("test_tts")}
-
-    async def _sync(self, guild: discord.Guild | None = None) -> None:
-        """Sync slash commands with Discord.
-
-        Args:
-            guild: Optional guild to sync commands to (for testing)
-
-        """
-        try:
-            logger.info("🔧 Syncing slash commands with Discord...")
-
-            # First try syncing globally
-            synced = await self.bot.tree.sync(guild=guild)
-            logger.info(f"✅ Successfully synced {len(synced)} slash commands with Discord")
-
-            # Log the synced commands for debugging
-            for cmd in synced:
-                logger.debug(f"  - Synced command: /{cmd.name} - {cmd.description}")
-
-        except discord.Forbidden:
-            logger.error("❌ Missing permissions to sync slash commands")
-            raise
-        except discord.HTTPException as e:
-            logger.error(f"❌ HTTP error during slash command sync: {e}")
-            raise
-        except Exception as e:
-            logger.error(f"❌ Failed to sync slash commands: {e}")
-            raise
 
     async def handle_interaction(self, interaction: discord.Interaction) -> None:
         """Handle slash command interactions.

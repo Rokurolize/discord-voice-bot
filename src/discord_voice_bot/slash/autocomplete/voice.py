@@ -4,14 +4,14 @@ import discord
 from discord import app_commands
 from loguru import logger
 
-from ...config import Config
+from ...config import DEFAULT_TTS_ENGINE, Config
 
 
 async def voice_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
     """
     Return autocomplete choices for selecting a voice.
 
-    Reads the available speakers from the environment configuration (uses Config.from_env(), looks up the configured TTS engine key from `config.tts_engine` or `"voicevox"`, then reads `config.engines[engine_key]["speakers"]`) and returns up to 25 app_commands.Choice entries whose names contain the user's current input (case-insensitive).
+    Reads the available speakers from the environment configuration (uses Config.from_env(), looks up the configured TTS engine key from `config.tts_engine` or DEFAULT_TTS_ENGINE, then reads `config.engines[engine_key]["speakers"]`) and returns up to 25 app_commands.Choice entries whose names contain the user's current input (case-insensitive).
 
     Args:
         interaction: The command interaction context.
@@ -24,7 +24,7 @@ async def voice_autocomplete(interaction: discord.Interaction, current: str) -> 
     try:
         # Lightweight path: read speakers from static config mapping
         config = Config.from_env()
-        engine_key = (config.tts_engine or "voicevox").lower()
+        engine_key = (config.tts_engine or DEFAULT_TTS_ENGINE).lower()
         engine_cfg = config.engines.get(engine_key, {})
         speakers = engine_cfg.get("speakers", {}) or {}
 

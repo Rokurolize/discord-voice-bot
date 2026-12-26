@@ -96,6 +96,12 @@ class MessageHandler:
         try:
             logger.debug(f"🔍 FILTERING: Checking message from {message.author.name} (bot: {message.author.bot})")
 
+            # The bot may be installed in several servers but speaks in only one
+            target_guild_id = self._config_manager.get_target_guild_id()
+            if target_guild_id > 0 and (message.guild is None or message.guild.id != target_guild_id):
+                logger.debug("🔍 FILTERING: Skipping message from outside the target server")
+                return False
+
             # Handle bot messages - allow self-messages if configured
             if message.author.bot:
                 logger.debug(f"🔍 FILTERING: Message is from bot {message.author.name}")

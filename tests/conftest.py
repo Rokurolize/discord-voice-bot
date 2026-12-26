@@ -12,6 +12,12 @@ from discord_voice_bot.voice.handler import VoiceHandler as NewVoiceHandler
 from discord_voice_bot.voice_handler import VoiceHandler as OldVoiceHandler
 
 
+@pytest.fixture(autouse=True)
+def _no_real_irodori_bridge(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep a developer's .env from making tests load the real Irodori model."""
+    monkeypatch.setenv("IRODORI_TTS_DIR", "")
+
+
 # VoiceHandler Test Fixtures
 class FakeConfigManager:
     """A fake config manager for testing."""

@@ -7,7 +7,7 @@ from weakref import ref
 import aiohttp
 from loguru import logger
 
-from .config import DEFAULT_AIVIS_URL, DEFAULT_VOICEVOX_URL, Config
+from .config import DEFAULT_ENGINE_URLS, DEFAULT_VOICEVOX_URL, Config
 
 
 class TTSClient:
@@ -65,16 +65,15 @@ class TTSClient:
         Return the base API URL for the configured TTS engine.
 
         Falls back to an engine-specific default when the engine is unknown or missing a URL
-        (AIVIS → DEFAULT_AIVIS_URL; otherwise DEFAULT_VOICEVOX_URL).
+        (DEFAULT_ENGINE_URLS; DEFAULT_VOICEVOX_URL for unknown engines).
         """
-        engine_name = str(self.config.tts_engine).lower()
+        default_url = DEFAULT_ENGINE_URLS.get(str(self.config.tts_engine).lower(), DEFAULT_VOICEVOX_URL)
         if self.config.tts_engine not in self.config.engines:
             known = ", ".join(sorted(self.config.engines.keys()))
             logger.warning(f"Configured TTS engine '{self.config.tts_engine}' not found. Known engines=[{known}]. Falling back to default URL.")
-            return DEFAULT_AIVIS_URL if engine_name == "aivis" else DEFAULT_VOICEVOX_URL
+            return default_url
 
         engine_config = self.config.engines.get(self.config.tts_engine, {})
-        default_url = DEFAULT_AIVIS_URL if engine_name == "aivis" else DEFAULT_VOICEVOX_URL
         return engine_config.get("url", default_url)
 
     @property
@@ -160,12 +159,14 @@ class TTSClient:
 
         If a session already exists this is a no-op. The operation is serialized with
         the client's internal asyncio Lock so concurrent callers do not create multiple
-        sessions. The created ClientSession uses a short timeout (total=10s, connect=2s).
+        sessions. The created ClientSession uses a short timeout (total=10s, or 30s for Irodori; connect=2s).
         """
         async with self._session_lock:
             if not self._session:
                 logger.debug("🔗 Creating new aiohttp ClientSession for TTS client")
-                total = getattr(self.config, "http_timeout_total", 10)
+                # Irodori generates long messages in several passes; allow it as long as the synthesizer worker does.
+                default_total = 30 if self.config.tts_engine == "irodori" else 10
+                total = getattr(self.config, "http_timeout_total", default_total)
                 connect = getattr(self.config, "http_timeout_connect", 2)
                 timeout = aiohttp.ClientTimeout(total=total, connect=connect)
                 # Optional: tune connector for better pooling/latency under load.
@@ -351,7 +352,7 @@ class TTSClient:
         """
         Synthesize spoken audio bytes from input text using the configured TTS engine.
 
-        Performs a high-level synthesis workflow: ensures an HTTP session is available, chooses the target engine (explicit override or configured engine, falling back to "voicevox" or the first configured engine if the requested one is missing), resolves a speaker ID (explicit override or the engine's `default_speaker`, then the first available speaker, then 3), selects the engine's API URL (falls back to DEFAULT_AIVIS_URL for "aivis" or DEFAULT_VOICEVOX_URL otherwise), requests an `audio_query` from the engine, and sends that query to produce raw audio bytes.
+        Performs a high-level synthesis workflow: ensures an HTTP session is available, chooses the target engine (explicit override or configured engine, falling back to "voicevox" or the first configured engine if the requested one is missing), resolves a speaker ID (explicit override or the engine's `default_speaker`, then the first available speaker, then 3), selects the engine's API URL (falls back to the engine's entry in DEFAULT_ENGINE_URLS), requests an `audio_query` from the engine, and sends that query to produce raw audio bytes.
 
         Returns:
             bytes: Raw synthesized audio on success.
@@ -410,10 +411,7 @@ class TTSClient:
             current_speaker_id = default_local
         # Prefer engine's configured URL; if missing (unexpected), fall back to the
         # known default of the selected engine to avoid cross-engine bleed-through.
-        if target_engine == "aivis":
-            default_url = DEFAULT_AIVIS_URL
-        else:
-            default_url = DEFAULT_VOICEVOX_URL
+        default_url = DEFAULT_ENGINE_URLS.get(target_engine, DEFAULT_VOICEVOX_URL)
         target_api_url = engine_config.get("url", default_url)
 
         logger.debug(f"Using {target_engine} engine (URL: {target_api_url}) with speaker {current_speaker_id}")

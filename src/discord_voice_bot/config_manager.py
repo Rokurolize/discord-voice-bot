@@ -14,8 +14,8 @@ from loguru import logger
 
 from .config import (
     AIVIS_SPEAKERS_DEFAULT,
-    DEFAULT_AIVIS_URL,
-    DEFAULT_VOICEVOX_URL,
+    DEFAULT_ENGINE_URLS,
+    IRODORI_SPEAKERS_DEFAULT,
     VOICEVOX_SPEAKERS_DEFAULT,
     Config,
 )
@@ -25,7 +25,12 @@ TEST_RATE_LIMIT_MESSAGES_ENV = "TEST_RATE_LIMIT_MESSAGES"
 TEST_RATE_LIMIT_PERIOD_ENV = "TEST_RATE_LIMIT_PERIOD"
 TEST_TARGET_VOICE_CHANNEL_ID_ENV = "TEST_TARGET_VOICE_CHANNEL_ID"
 TEST_TARGET_VOICE_CHANNEL_ID_DEFAULT = 123456789
-DEFAULT_SPEAKER_IDS: dict[str, int] = {"voicevox": 3, "aivis": 1512153250}
+DEFAULT_SPEAKER_IDS: dict[str, int] = {"irodori": IRODORI_SPEAKERS_DEFAULT["normal"], "voicevox": 3, "aivis": 1512153250}
+BUILTIN_SPEAKERS: dict[str, dict[str, int]] = {
+    "irodori": IRODORI_SPEAKERS_DEFAULT,
+    "voicevox": VOICEVOX_SPEAKERS_DEFAULT,
+    "aivis": AIVIS_SPEAKERS_DEFAULT,
+}
 
 
 class ConfigManagerImpl:
@@ -77,7 +82,7 @@ class ConfigManagerImpl:
         """
         Validate that a non-built-in TTS engine configuration contains required fields.
 
-        If `name` is a built-in engine ("voicevox" or "aivis") no validation is performed.
+        If `name` is a built-in engine (a key of DEFAULT_ENGINE_URLS) no validation is performed.
         For other engine names, ensures `ec` contains a truthy "url" and the key "default_speaker".
 
         Args:
@@ -88,7 +93,7 @@ class ConfigManagerImpl:
             ValueError: If a custom engine is missing a required "url" or "default_speaker".
 
         """
-        if name in ("voicevox", "aivis"):
+        if name in DEFAULT_ENGINE_URLS:
             return
         if not ec.get("url"):
             raise ValueError("custom engine requires 'url' in engines[engine]")
@@ -138,7 +143,7 @@ class ConfigManagerImpl:
         """
         cfg = self._get_config()
         # Consistency: require declared engine unless using known defaults
-        if cfg.tts_engine not in cfg.engines and cfg.tts_engine not in ("aivis", "voicevox"):
+        if cfg.tts_engine not in cfg.engines and cfg.tts_engine not in DEFAULT_ENGINE_URLS:
             raise ValueError(f"unknown tts_engine: {cfg.tts_engine!r}")
         # Prefer explicit URL when provided in engine config
         ec = cfg.engines.get(cfg.tts_engine)
@@ -147,15 +152,13 @@ class ConfigManagerImpl:
             pu = urlparse(url)
             if url and pu.scheme in ("http", "https") and pu.netloc:
                 return url
-            if cfg.tts_engine in ("aivis", "voicevox"):
+            if cfg.tts_engine in DEFAULT_ENGINE_URLS:
                 logger.warning(f"Invalid URL for built-in engine {cfg.tts_engine!r}: {ec['url']!r}. Falling back to default.")
             else:
                 raise ValueError(f"invalid url for engine {cfg.tts_engine!r}: {ec['url']!r}")
         # Known-engine defaults
-        if cfg.tts_engine == "aivis":
-            return DEFAULT_AIVIS_URL
-        if cfg.tts_engine == "voicevox":
-            return DEFAULT_VOICEVOX_URL
+        if cfg.tts_engine in DEFAULT_ENGINE_URLS:
+            return DEFAULT_ENGINE_URLS[cfg.tts_engine]
         # Unknown engine without URL/default
         raise ValueError(f"unknown or unsupported tts_engine {cfg.tts_engine!r}; provide an explicit 'url' under engines[engine] or switch to a supported engine")
 
@@ -214,7 +217,7 @@ class ConfigManagerImpl:
 
         Checks performed (raises ValueError on failure):
         - discord_token must be non-empty.
-        - tts_engine must be either a known built-in ("aivis", "voicevox") or present in cfg.engines.
+        - tts_engine must be either a known built-in (DEFAULT_ENGINE_URLS) or present in cfg.engines.
         - For custom engines (present in cfg.engines), ensures required fields via _validate_custom_engine.
         - In non-test mode:
           - target_voice_channel_id and target_guild_id must be positive integers.
@@ -233,7 +236,7 @@ class ConfigManagerImpl:
             raise ValueError("discord_token is empty")
         if not cfg.test_mode and getattr(cfg, "target_voice_channel_id", 0) <= 0:
             raise ValueError("target_voice_channel_id must be a positive integer in non-test mode")
-        if cfg.tts_engine not in cfg.engines and cfg.tts_engine not in ("aivis", "voicevox"):
+        if cfg.tts_engine not in cfg.engines and cfg.tts_engine not in DEFAULT_ENGINE_URLS:
             raise ValueError(f"unknown tts_engine: {cfg.tts_engine!r}")
         # Custom engine sanity (no baked-in defaults)
         if cfg.tts_engine in cfg.engines:
@@ -323,7 +326,7 @@ class ConfigManagerImpl:
 
         If the configured engine has an explicit entry in the `engines` mapping, that mapping is validated for required fields (custom engines must provide a `url` and `default_speaker`) and returned as a normalized plain dict (nested mappings/lists converted to standard Python dicts/lists/tuples).
 
-        If the configured engine has no explicit mapping and is one of the built-in engines (`"aivis"` or `"voicevox"`), a dictionary with sensible defaults is returned:
+        If the configured engine has no explicit mapping and is one of the built-in engines (`"irodori"`, `"aivis"` or `"voicevox"`), a dictionary with sensible defaults is returned:
         - "url": the built-in default URL for the engine,
         - "default_speaker": the engine's baked-in default speaker id,
         - "speakers": a copy of the engine's default speakers mapping.
@@ -338,17 +341,11 @@ class ConfigManagerImpl:
         cfg = self._get_config()
         ec = cfg.engines.get(cfg.tts_engine)
         if ec is None:
-            if cfg.tts_engine == "aivis":
+            if cfg.tts_engine in DEFAULT_ENGINE_URLS:
                 return {
-                    "url": DEFAULT_AIVIS_URL,
-                    "default_speaker": DEFAULT_SPEAKER_IDS["aivis"],
-                    "speakers": AIVIS_SPEAKERS_DEFAULT.copy(),
-                }
-            if cfg.tts_engine == "voicevox":
-                return {
-                    "url": DEFAULT_VOICEVOX_URL,
-                    "default_speaker": DEFAULT_SPEAKER_IDS["voicevox"],
-                    "speakers": VOICEVOX_SPEAKERS_DEFAULT.copy(),
+                    "url": DEFAULT_ENGINE_URLS[cfg.tts_engine],
+                    "default_speaker": DEFAULT_SPEAKER_IDS[cfg.tts_engine],
+                    "speakers": BUILTIN_SPEAKERS[cfg.tts_engine].copy(),
                 }
             raise ValueError(f"unknown tts_engine: {cfg.tts_engine!r}")
         # Custom engine sanity (no baked-in defaults)

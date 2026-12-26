@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "discord-voice-bot"
 version = "0.1.0"
-description = "Discord voice channel text-to-speech bot with Zundamon voice"
+description = "Discord voice channel text-to-speech bot"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 classifiers = [
@@ -19,7 +19,8 @@ classifiers = [
 ]
 license = { file = "LICENSE" }
 dependencies = [
-  "discord.py[voice]>=2.6.0",
+  "discord.py[voice]>=2.7.0",
+  "davey>=0.1.7,<0.2", # discord.py 2.7.1 never activates the keys of davey 0.2, so listeners hear nothing
   "python-dotenv>=1.0",
   "aiofiles>=23.2",
   "loguru>=0.7",

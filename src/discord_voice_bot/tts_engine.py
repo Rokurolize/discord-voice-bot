@@ -12,6 +12,7 @@ from loguru import logger
 
 from .audio_processor import AudioProcessor, AudioQuery
 from .config import Config
+from .irodori.launcher import IrodoriBridgeError, ensure_bridge
 from .temp_file_manager import TempFileManager
 from .tts_client import TTSClient
 from .tts_health_monitor import TTSHealthMonitor
@@ -28,7 +29,7 @@ class TTSEngineError(Exception):
 
 
 class TTSEngine:
-    """TTS Engine for synthesizing speech using VOICEVOX or AivisSpeech."""
+    """TTS Engine for synthesizing speech using Irodori-TTS, VOICEVOX or AivisSpeech."""
 
     def __init__(self, config: Config) -> None:
         """
@@ -111,6 +112,7 @@ class TTSEngine:
 
         This is an idempotent async startup: acquires the engine's internal lock to ensure only
         one concurrent start occurs. If the engine is not already started, it starts the
+        Irodori bridge (when that engine is configured and managed by the bot) and the
         underlying TTS client session, marks the engine as started, and updates the stored
         session reference.
 
@@ -118,6 +120,12 @@ class TTSEngine:
         """
         async with self._lock:
             if not self._started:
+                if self.config.tts_engine == "irodori":
+                    try:
+                        await ensure_bridge(self.config)
+                    except IrodoriBridgeError as e:
+                        # Keep going: the health check reports the engine as unavailable.
+                        logger.error(f"Irodori-TTS bridge is not available: {e}")
                 await self._tts_client.start_session()
                 self._started = True
                 self._session = self._tts_client.session  # Update session reference
@@ -156,7 +164,7 @@ class TTSEngine:
         Args:
             text: Text to synthesize
             speaker_id: Optional speaker ID override
-            engine_name: Optional engine name ('voicevox' or 'aivis')
+            engine_name: Optional engine name ('irodori', 'voicevox' or 'aivis')
 
         Returns:
             Audio data as bytes, or None if synthesis failed
@@ -299,7 +307,7 @@ class TTSEngine:
         Args:
             text: Text to synthesize
             speaker_id: Optional speaker ID override
-            engine_name: Optional engine name ('voicevox' or 'aivis')
+            engine_name: Optional engine name ('irodori', 'voicevox' or 'aivis')
 
         Returns:
             Discord audio source, or None if creation failed

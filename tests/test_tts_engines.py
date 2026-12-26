@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Test script to verify TTS engine factory and synthesis behavior."""
 
 import dataclasses
@@ -26,11 +25,11 @@ async def test_tts_engine_factory_and_synthesis(config: Config):
         mock_synth_query.return_value = b"mock_audio"
         mock_health_check.return_value = True
 
-        # Voicevox by default
+        # VOICEVOX stays selectable by configuration
         voicevox_config = dataclasses.replace(config, tts_engine="voicevox")
         engine: TTSEngine = await get_tts_engine(voicevox_config)
         assert isinstance(engine, TTSEngine)
-        assert engine.engine_name == "voicevox"
+        assert engine.engine_name == "VOICEVOX"
 
         # Default synthesis path
         out = await engine.synthesize_audio("hello")
