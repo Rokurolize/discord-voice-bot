@@ -153,7 +153,7 @@ class SynthesizerWorker:
 
                     # Check audio size
                     audio_size = get_audio_size(audio_data)
-                    if audio_size > 10 * 1024 * 1024:  # 10MB per audio file
+                    if audio_size > 20 * 1024 * 1024:  # A 500-character chunk is about 11MB at 48kHz mono
                         logger.warning(f"Audio file too large ({audio_size} bytes), skipping")
                         self.voice_handler.stats_tracker.increment_errors()
                         consecutive_errors += 1

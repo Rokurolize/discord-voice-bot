@@ -159,12 +159,14 @@ class TTSClient:
 
         If a session already exists this is a no-op. The operation is serialized with
         the client's internal asyncio Lock so concurrent callers do not create multiple
-        sessions. The created ClientSession uses a short timeout (total=10s, connect=2s).
+        sessions. The created ClientSession uses a short timeout (total=10s, or 30s for Irodori; connect=2s).
         """
         async with self._session_lock:
             if not self._session:
                 logger.debug("🔗 Creating new aiohttp ClientSession for TTS client")
-                total = getattr(self.config, "http_timeout_total", 10)
+                # Irodori generates long messages in several passes; allow it as long as the synthesizer worker does.
+                default_total = 30 if self.config.tts_engine == "irodori" else 10
+                total = getattr(self.config, "http_timeout_total", default_total)
                 connect = getattr(self.config, "http_timeout_connect", 2)
                 timeout = aiohttp.ClientTimeout(total=total, connect=connect)
                 # Optional: tune connector for better pooling/latency under load.

@@ -67,6 +67,7 @@ async def test_engine_speaks_through_bridge(irodori_config, served):
     config = with_url(irodori_config, url)
     async with TTSEngine(config) as engine:
         assert engine.engine_name == "IRODORI"
+        assert engine._tts_client.session.timeout.total == 30
         assert await engine.check_api_availability() == (True, "")
         audio = await engine.synthesize_audio("こんにちは、世界。")
         assert await engine.synthesize_audio("やあ", speaker_id=3) is None  # a VOICEVOX ID
