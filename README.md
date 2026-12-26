@@ -69,7 +69,7 @@ On startup the bot runs `src/discord_voice_bot/irodori/bridge.py` with that chec
 
 | Setting | Meaning |
 |---|---|
-| `TTS_SPEAKER` | `normal`, `calm`, `male` or `boy`. Users can pick their own with `/voice`. |
+| `TTS_SPEAKER` | `normal` (bright anime heroine), `actress`, `genki`, `moe`, `calm`, `male` or `boy`. Users can pick their own with `/voice`. |
 | `IRODORI_REF_WAV` | Audio file of a voice to clone. Adds the voice `reference`. |
 | `IRODORI_STARTUP_TIMEOUT` | Seconds to wait for the model (default 600). |
 

@@ -31,25 +31,33 @@ from urllib.parse import parse_qs, urlsplit
 
 
 class Voice(NamedTuple):
-    """A selectable voice: its ID on the wire and the caption it is designed from."""
+    """A selectable voice: its ID on the wire, the caption it is designed from and its anchor line.
+
+    The anchor is spoken once; the result is the speaker reference for everything after. Its
+    delivery carries over to every message, so a bland anchor gives a flat voice.
+    """
 
     speaker_id: int
     caption: str
+    anchor: str
 
+
+_PLAIN_ANCHOR = "こんにちは。今日はいい天気ですね。みなさんのメッセージを、順番に読み上げていきます。"
+_LIVELY_ANCHOR = "みんな、おまたせ！今日もいーっぱいお話ししようね！え、ほんとに？やったあ、すっごくうれしい！"
 
 # IDs stay clear of the VOICEVOX (small) and AivisSpeech (>= 100000) ranges.
 VOICES: dict[str, Voice] = {
-    "normal": Voice(90001, "明るく自然で聞き取りやすい、若い女性の声"),
-    "calm": Voice(90002, "落ち着いた、柔らかい大人の女性の声"),
-    "male": Voice(90003, "落ち着いた低めの声の男性"),
-    "boy": Voice(90004, "元気で明るい少年の声"),
+    "normal": Voice(90001, "アニメのヒロインのような、明るく元気で表情豊かな若い女性の声。高めで張りがあり、よく通る声ではきはきと話す。", _LIVELY_ANCHOR),
+    "calm": Voice(90002, "落ち着いた、柔らかい大人の女性の声", _PLAIN_ANCHOR),
+    "male": Voice(90003, "落ち着いた低めの声の男性", _PLAIN_ANCHOR),
+    "boy": Voice(90004, "元気で明るい少年の声", _PLAIN_ANCHOR),
+    "actress": Voice(90005, "プロの女性声優によるスタジオ収録のアニメ演技。クリアで艶のある高音質な声、豊かな抑揚と強い発声。", _LIVELY_ANCHOR),
+    "genki": Voice(90006, "元気いっぱいのアニメ声の少女。高く透き通った声で、抑揚が大きく、感情豊かに楽しそうに話す。", _LIVELY_ANCHOR),
+    "moe": Voice(90007, "かわいらしく甘いアニメ声の少女。高くて明るく、鼻にかかった声で生き生きと話す。", _LIVELY_ANCHOR),
 }
 # Voice cloned from the reference audio given with --ref-wav.
 REFERENCE_VOICE_NAME = "reference"
 REFERENCE_VOICE_ID = 90099
-
-# Spoken once per designed voice; the result is the speaker reference for everything after.
-ANCHOR_TEXT = "こんにちは。今日はいい天気ですね。みなさんのメッセージを、順番に読み上げていきます。"
 
 # One generation is limited to the model's training clip length, so longer text is split.
 MAX_SEGMENT_CHARS = 100
@@ -96,7 +104,7 @@ class IrodoriSynthesizer:
         self._steps = steps
         self._decoder = decoder
         self._precision = precision
-        self._captions = {voice.speaker_id: voice.caption for voice in VOICES.values()}
+        self._designs = {voice.speaker_id: voice for voice in VOICES.values()}
         self._references: dict[int, str] = {REFERENCE_VOICE_ID: ref_wav} if ref_wav else {}
         self._anchor_dir = tempfile.TemporaryDirectory(prefix="irodori-voices-")
         self._lock = threading.Lock()
@@ -152,7 +160,8 @@ class IrodoriSynthesizer:
         """
         reference = self._references.get(speaker_id)
         if reference is None:
-            result = self._generate(ANCHOR_TEXT, voice_caption=self._captions[speaker_id])
+            voice = self._designs[speaker_id]
+            result = self._generate(voice.anchor, voice_caption=voice.caption)
             reference = str(Path(self._anchor_dir.name) / f"{speaker_id}.wav")
             _ = Path(reference).write_bytes(encode_wav(self._to_pcm(result.audio, 1.0), int(result.sample_rate)))
             self._references[speaker_id] = reference
