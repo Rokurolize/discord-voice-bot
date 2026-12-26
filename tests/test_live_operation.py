@@ -1,12 +1,15 @@
 """Behavior that only shows once the bot runs against real servers."""
 
 import dataclasses
+import inspect
+from importlib.metadata import version
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import discord
 import pytest
 from discord.ext import commands
+from discord.voice_state import has_dave
 
 from discord_voice_bot.config_manager import ConfigManagerImpl
 from discord_voice_bot.event_message_handler import MessageHandler
@@ -48,3 +51,10 @@ async def test_registering_commands_does_not_publish_them():
         await SlashCommandRegistry(bot).register_slash_commands()
     sync.assert_not_awaited()
     assert {c.name for c in bot.tree.get_commands()} >= {"voice", "voices", "test"}
+
+
+def test_dave_library_matches_what_discord_py_drives():
+    """With davey 0.2, discord.py 2.7.1 sends audio unencrypted and listeners hear nothing."""
+    davey_calls_prepare = "prepare_transition(" in inspect.getsource(discord.gateway)
+    assert has_dave
+    assert davey_calls_prepare or version("davey").startswith("0.1.")
