@@ -126,6 +126,10 @@ class SynthesizerWorker:
                     if settings:
                         speaker_id = settings.get("speaker_id")
                         engine_name = settings.get("engine")
+                        if engine_name and engine_name != self.config.tts_engine:
+                            # Saved before the configured engine changed; that engine may not be running.
+                            speaker_id = self._user_settings.get_user_speaker(str(item["user_id"]), current_engine=self.config.tts_engine)
+                            engine_name = None
 
                 # Synthesize audio with format validation and timeout protection
                 try:

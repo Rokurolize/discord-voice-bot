@@ -140,8 +140,9 @@ class BotManager:
             # Log configuration summary
             logger.info(f"Target voice channel ID: {self.config.target_voice_channel_id}")
             logger.info(f"TTS Engine: {self.config.tts_engine.upper()}")
-            logger.info(f"TTS API URL: {self.config.engines[self.config.tts_engine]['url']}")
-            logger.info(f"Speaker: {self.config.tts_speaker} (ID: {self.config.engines[self.config.tts_engine]['speakers'][self.config.tts_speaker]})")
+            engine_config = self.config.engines[self.config.tts_engine]
+            logger.info(f"TTS API URL: {engine_config['url']}")
+            logger.info(f"Speaker: {self.config.tts_speaker} (ID: {engine_config['speakers'].get(self.config.tts_speaker, engine_config['default_speaker'])})")
             logger.info(f"Command prefix: {self.config.command_prefix}")
 
             # Start bot
@@ -224,9 +225,8 @@ class BotManager:
                 is_available, error_detail = result
                 if not is_available:
                     logger.error(f"TTS API health check failed: {error_detail}")
-                    # Get engine info from environment variables directly to avoid early Config creation
-                    engine_name = os.environ.get("TTS_ENGINE", "voicevox").upper()
-                    api_url = os.environ.get("VOICEVOX_URL", "http://localhost:50021")
+                    engine_name = getattr(tts_engine, "engine_name", self.config.tts_engine).upper()
+                    api_url = getattr(tts_engine, "api_url", "<unknown>")
                     logger.error(f"Please ensure {engine_name} server is running at {api_url}")
                     ok = False
                 else:
@@ -338,7 +338,7 @@ def sync_main() -> None:
         if len(sys.argv) > 1 and sys.argv[1] in ["--help", "-h"]:
             print("Discord Voice TTS Bot")
             print("")
-            print("A Discord bot that reads voice channel text messages using Zundamon voice.")
+            print("A Discord bot that reads voice channel text messages aloud (Irodori-TTS by default).")
             print("")
             print("Usage:")
             print("  discord-voice-bot")
@@ -347,7 +347,8 @@ def sync_main() -> None:
             print("Environment Variables:")
             print("  DISCORD_BOT_TOKEN     Discord bot token (required)")
             print("  TARGET_VOICE_CHANNEL_ID  Voice channel ID (default: 1350964414286921749)")
-            print("  TTS_ENGINE            TTS engine (default: voicevox)")
+            print("  TTS_ENGINE            TTS engine: irodori, voicevox or aivis (default: irodori)")
+            print("  IRODORI_TTS_DIR       Irodori-TTS checkout the bot runs its speech bridge from")
             print("  TTS_SPEAKER           Voice speaker (default: normal)")
             print("  LOG_LEVEL             Logging level (default: INFO)")
             print("")

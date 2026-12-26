@@ -15,6 +15,7 @@
 
 3. **Start TTS Engines**
    ```bash
+   # Irodori-TTS (default engine): nothing to start, the bot runs it from IRODORI_TTS_DIR
    # Start VOICEVOX (default port 50021)
    # Start AIVIS Speech (default port 10101)
    ```
@@ -29,7 +30,9 @@
 ### Required Environment Variables
 - `DISCORD_BOT_TOKEN`: Your Discord bot token
 - `TARGET_VOICE_CHANNEL_ID`: Voice channel ID for TTS
-- `TTS_ENGINE`: "voicevox" or "aivis"
+- `TTS_ENGINE`: "irodori" (default), "voicevox" or "aivis"
+- `IRODORI_TTS_DIR`: Path of the Irodori-TTS checkout (see README)
+- `IRODORI_URL`: Irodori bridge URL (default: http://127.0.0.1:50121)
 - `VOICEVOX_URL`: VOICEVOX API URL (default: http://localhost:50021)
 - `AIVIS_URL`: AIVIS Speech API URL (default: http://127.0.0.1:10101)
 
@@ -41,7 +44,7 @@
 ## Features
 
 ✅ **Working Features:**
-- Text-to-speech conversion using VOICEVOX or AIVIS engines
+- Text-to-speech conversion using Irodori-TTS, VOICEVOX or AIVIS engines
 - Automatic voice channel connection
 - Message processing pipeline
 - Slash command support (/voice, /skip, /status, etc.)
@@ -55,7 +58,7 @@ Run the included test scripts to verify functionality:
 
 ```bash
 # Test TTS engines
-python test_tts_engines.py
+uv run pytest tests/test_tts_engines.py
 
 # Test slash commands
 python test_slash_commands.py

@@ -14,11 +14,22 @@ from typing import Any, TypedDict, cast, override
 
 from dotenv import dotenv_values
 
+from .irodori.bridge import REFERENCE_VOICE_ID, REFERENCE_VOICE_NAME, VOICES
+
+DEFAULT_TTS_ENGINE = "irodori"
+
 # Shared defaults (SSOT) for engine URLs
+DEFAULT_IRODORI_URL = "http://127.0.0.1:50121"
 DEFAULT_VOICEVOX_URL = "http://localhost:50021"
 DEFAULT_AIVIS_URL = "http://127.0.0.1:10101"
+DEFAULT_ENGINE_URLS: dict[str, str] = {
+    "irodori": DEFAULT_IRODORI_URL,
+    "voicevox": DEFAULT_VOICEVOX_URL,
+    "aivis": DEFAULT_AIVIS_URL,
+}
 
 # Shared speaker maps (SSOT)
+IRODORI_SPEAKERS_DEFAULT: dict[str, int] = {name: voice.speaker_id for name, voice in VOICES.items()}
 VOICEVOX_SPEAKERS_DEFAULT: dict[str, int] = {"normal": 3, "sexy": 5, "tsun": 7, "amai": 1}
 AIVIS_SPEAKERS_DEFAULT: dict[str, int] = {
     "anneli_normal": 888753760,
@@ -105,6 +116,10 @@ class Config:
     debug: bool
     test_mode: bool
     enable_self_message_processing: bool
+    # Irodori-TTS checkout whose bridge the bot starts itself; None means it is run separately.
+    irodori_tts_dir: str | None = None
+    irodori_ref_wav: str | None = None
+    irodori_startup_timeout: int = 600
 
     # Use identity-based hashing to allow weak-key caching without hashing nested mappings.
     # The default dataclass-generated __hash__ would attempt to hash all fields, which include
@@ -122,7 +137,7 @@ class Config:
 
         Detailed behavior:
         - Seeds missing environment variables from a secrets file (path from SECRETS_FILE or default) and a local .env; local .env values override secrets.
-        - Constructs typed, immutable engine configurations for "voicevox" and "aivis" (each an EngineConfig) and exposes them in a read-only mapping on the resulting Config.
+        - Constructs typed, immutable engine configurations for "irodori", "voicevox" and "aivis" (each an EngineConfig) and exposes them in a read-only mapping on the resulting Config.
         - If TTS_SPEAKER is set and matches a known speaker label for the selected TTS_ENGINE (TTS_ENGINE, case-insensitive), the matching numeric speaker ID is applied as that engine's default_speaker.
         - Normalizes several numeric and boolean settings using helper converters; provides sensible defaults when values are missing or invalid.
         - Detects test mode either from TEST_MODE or from the presence of PYTEST_CURRENT_TEST in the process environment.
@@ -148,6 +163,15 @@ class Config:
             _ = os.environ.setdefault(k, v)
 
         # Build typed engine configurations
+        irodori_ref_wav = os.environ.get("IRODORI_REF_WAV", "").strip() or None
+        irodori_speakers = dict(IRODORI_SPEAKERS_DEFAULT)
+        if irodori_ref_wav:
+            irodori_speakers[REFERENCE_VOICE_NAME] = REFERENCE_VOICE_ID
+        irodori_cfg: EngineConfig = {
+            "url": os.environ.get("IRODORI_URL", DEFAULT_IRODORI_URL),
+            "default_speaker": IRODORI_SPEAKERS_DEFAULT["normal"],
+            "speakers": MappingProxyType(irodori_speakers),
+        }
         voicevox_cfg: EngineConfig = {
             "url": os.environ.get("VOICEVOX_URL", DEFAULT_VOICEVOX_URL),
             "default_speaker": 3,
@@ -160,9 +184,13 @@ class Config:
         }
 
         # -- Apply TTS_SPEAKER label -> numeric ID and reflect into default_speaker --
-        engine_name = os.environ.get("TTS_ENGINE", "voicevox").lower()
+        engine_name = os.environ.get("TTS_ENGINE", DEFAULT_TTS_ENGINE).lower()
         speaker_label = os.environ.get("TTS_SPEAKER", "normal").lower()
-        if engine_name == "voicevox":
+        if engine_name == "irodori":
+            sid = irodori_cfg["speakers"].get(speaker_label)
+            if sid is not None:
+                irodori_cfg["default_speaker"] = sid
+        elif engine_name == "voicevox":
             sid = voicevox_cfg["speakers"].get(speaker_label)
             if sid is not None:
                 voicevox_cfg["default_speaker"] = sid
@@ -171,10 +199,12 @@ class Config:
             if sid is not None:
                 aivis_cfg["default_speaker"] = sid
 
+        irodori_ro: EngineConfig = cast(EngineConfig, MappingProxyType(irodori_cfg))
         voicevox_ro: EngineConfig = cast(EngineConfig, MappingProxyType(voicevox_cfg))
         aivis_ro: EngineConfig = cast(EngineConfig, MappingProxyType(aivis_cfg))
 
         engines_map: dict[str, EngineConfig] = {
+            "irodori": irodori_ro,
             "voicevox": voicevox_ro,
             "aivis": aivis_ro,
         }
@@ -201,6 +231,9 @@ class Config:
             # Treat pytest runs as test mode unless explicitly disabled
             test_mode=_env_to_bool("TEST_MODE", False) or ("PYTEST_CURRENT_TEST" in os.environ),
             enable_self_message_processing=_env_to_bool("ENABLE_SELF_MESSAGE_PROCESSING", False),
+            irodori_tts_dir=os.environ.get("IRODORI_TTS_DIR", "").strip() or None,
+            irodori_ref_wav=irodori_ref_wav,
+            irodori_startup_timeout=_env_to_nonneg_int("IRODORI_STARTUP_TIMEOUT", 600),
         )
 
     # Backward-compat helper for tests that expect this on Config

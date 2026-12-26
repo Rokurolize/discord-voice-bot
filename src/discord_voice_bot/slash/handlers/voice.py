@@ -8,7 +8,7 @@ import discord
 from loguru import logger
 
 from ...bot import DiscordVoiceTTSBot
-from ...config import EngineConfig
+from ...config import DEFAULT_TTS_ENGINE, EngineConfig
 
 
 async def handle(interaction: discord.Interaction, bot: DiscordVoiceTTSBot, speaker: str | None = None) -> None:
@@ -82,7 +82,7 @@ async def handle(interaction: discord.Interaction, bot: DiscordVoiceTTSBot, spea
         if config is None or not hasattr(config, "engines") or not hasattr(config, "tts_engine"):
             _ = await interaction.response.send_message("❌ Configuration unavailable; try again later.", ephemeral=True)
             return
-        engine_key = (config.tts_engine or "voicevox").lower()
+        engine_key = (config.tts_engine or DEFAULT_TTS_ENGINE).lower()
         engine_cfg = cast(EngineConfig, config.engines.get(engine_key, {}))
         speakers_map: Mapping[str, int] = engine_cfg.get("speakers", {})
         speakers: dict[str, int] = dict(speakers_map)

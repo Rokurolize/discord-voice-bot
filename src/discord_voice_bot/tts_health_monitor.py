@@ -182,7 +182,7 @@ class TTSHealthMonitor:
 
             if not api_available:
                 issues.append(f"🔴 API connectivity issue: {error_detail}")
-                issues.append("   💡 Check if TTS engine (VOICEVOX/AivisSpeech) is running")
+                issues.append("   💡 Check if TTS engine (Irodori-TTS/VOICEVOX/AivisSpeech) is running")
                 issues.append("   💡 Verify the API URL is correct")
                 issues.append("   💡 Check if the port is not blocked by firewall")
 

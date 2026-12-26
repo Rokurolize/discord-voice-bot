@@ -30,7 +30,7 @@ async def create_status_embed(status: dict[str, Any], config: Config) -> discord
     embed = discord.Embed(
         title="🤖 Discord Voice TTS Bot Status",
         color=(discord.Color.green() if status.get("voice_status", {}).get("connected") else discord.Color.red()),
-        description="ずんだもんボイス読み上げBot",
+        description="メッセージ読み上げBot",
     )
 
     # Connection status

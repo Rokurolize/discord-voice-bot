@@ -1,4 +1,4 @@
-# Tests for the .env-style configuration template at tests/test_env_example.py
+# Tests for the .env-style configuration template at .env.example
 # Testing library/framework: pytest
 import re
 from pathlib import Path
@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 import pytest
 
-ENV_EXAMPLE_PATH = Path(__file__).with_name("test_env_example.env")
+ENV_EXAMPLE_PATH = Path(__file__).parent.parent / ".env.example"
 
 
 def _parse_env_file(path: Path):
@@ -67,6 +67,8 @@ def test_required_keys_present(parsed):
         "DISCORD_BOT_TOKEN",
         "TARGET_VOICE_CHANNEL_ID",
         "TTS_ENGINE",
+        "IRODORI_URL",
+        "IRODORI_TTS_DIR",
         "VOICEVOX_URL",
         "AIVIS_URL",
         "COMMAND_PREFIX",
@@ -129,14 +131,16 @@ def test_boolean_fields_and_defaults(parsed):
 
 def test_urls_are_valid_and_expected_defaults(parsed):
     env = parsed["env"]
-    for key in ["VOICEVOX_URL", "AIVIS_URL"]:
+    for key in ["IRODORI_URL", "VOICEVOX_URL", "AIVIS_URL"]:
         assert key in env, f"Missing {key}"
         u = urlparse(env[key])
         assert u.scheme in {"http", "https"}, f"{key} must have http/https scheme, got {env[key]!r}"
         assert u.netloc, f"{key} must include host:port, got {env[key]!r}"
     # Validate default ports per the provided template
+    ir = urlparse(env["IRODORI_URL"])
     vv = urlparse(env["VOICEVOX_URL"])
     ai = urlparse(env["AIVIS_URL"])
+    assert ir.port == 50121, f"IRODORI_URL should default to port 50121, got {ir.port}"
     assert vv.port == 50021, f"VOICEVOX_URL should default to port 50021, got {vv.port}"
     assert ai.port == 10101, f"AIVIS_URL should default to port 10101, got {ai.port}"
 
@@ -160,7 +164,7 @@ def test_placeholders_and_sensible_defaults(parsed):
     env = parsed["env"]
     assert env["DISCORD_BOT_TOKEN"] == "your_bot_token_here", "DISCORD_BOT_TOKEN should be a placeholder value"
     assert env["TARGET_VOICE_CHANNEL_ID"] == "your_voice_channel_id_here", "TARGET_VOICE_CHANNEL_ID should be a placeholder value"
-    assert env["TTS_ENGINE"] == "voicevox", "TTS_ENGINE should default to 'voicevox' per template"
+    assert env["TTS_ENGINE"] == "irodori", "TTS_ENGINE should default to 'irodori' per template"
 
 
 def test_test_override_fields_blank_or_valid(parsed):

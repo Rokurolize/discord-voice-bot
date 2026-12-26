@@ -129,10 +129,11 @@ class UserSettings:
 
         Args:
             user_id: Discord user ID as string
-            current_engine: Current TTS engine ('voicevox' or 'aivis')
+            current_engine: Current TTS engine ('irodori', 'voicevox' or 'aivis')
 
         Returns:
-            Speaker ID compatible with current engine, None if not set
+            Speaker ID compatible with current engine, None if not set or if the engine has no
+            equivalent voice (its configured default then applies)
 
         """
         # Reload settings from file to get latest changes
@@ -159,7 +160,7 @@ class UserSettings:
 
         return mapped_id
 
-    def _map_speaker_to_engine(self, speaker_id: int, from_engine: str, to_engine: str) -> int:
+    def _map_speaker_to_engine(self, speaker_id: int, from_engine: str, to_engine: str) -> int | None:
         """Map speaker ID from one engine to another.
 
         Args:
@@ -168,11 +169,14 @@ class UserSettings:
             to_engine: Target engine
 
         Returns:
-            Mapped speaker ID, or original if no mapping available
+            Mapped speaker ID, None if voices do not carry over (Irodori), or original if no mapping available
 
         """
         if from_engine == to_engine:
             return speaker_id
+
+        if "irodori" in (from_engine, to_engine):
+            return None
 
         mapping_key = f"{from_engine}_to_{to_engine}"
         mapping = SPEAKER_MAPPING.get(mapping_key, {})

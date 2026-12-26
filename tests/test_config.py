@@ -48,7 +48,7 @@ class TestConfig:
             assert config.target_voice_channel_id == 0
 
             # TTS defaults
-            assert config.tts_engine == "voicevox"
+            assert config.tts_engine == "irodori"
             assert config.tts_speaker == "normal"
 
             # Bot defaults
