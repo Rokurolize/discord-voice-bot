@@ -120,6 +120,7 @@ class Config:
     irodori_tts_dir: str | None = None
     irodori_ref_wav: str | None = None
     irodori_startup_timeout: int = 600
+    sync_slash_commands: bool = True
 
     # Use identity-based hashing to allow weak-key caching without hashing nested mappings.
     # The default dataclass-generated __hash__ would attempt to hash all fields, which include
@@ -234,6 +235,7 @@ class Config:
             irodori_tts_dir=os.environ.get("IRODORI_TTS_DIR", "").strip() or None,
             irodori_ref_wav=irodori_ref_wav,
             irodori_startup_timeout=_env_to_nonneg_int("IRODORI_STARTUP_TIMEOUT", 600),
+            sync_slash_commands=_env_to_bool("SYNC_SLASH_COMMANDS", True),
         )
 
     # Backward-compat helper for tests that expect this on Config
