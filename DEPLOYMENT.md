@@ -25,6 +25,31 @@
    uv run discord-voice-bot
    ```
 
+## Running as a Service (systemd)
+
+The live bot is installed outside the checkout, so worktrees can be deleted freely:
+
+| What | Where |
+|---|---|
+| Installed bot | `~/.local/share/discord-voice-bot/venv` |
+| Token and settings | `~/.config/discord-voice-bot/secrets.env` |
+| Service | `~/.config/systemd/user/discord-voice-bot.service` |
+
+First-time setup: create the settings file with the variables below.
+
+```bash
+install -d -m 700 ~/.config/discord-voice-bot
+install -m 600 .env.example ~/.config/discord-voice-bot/secrets.env
+```
+
+Deploy the current checkout, now or after any change:
+
+```bash
+scripts/deploy.sh
+```
+
+To also start the bot at boot: `systemctl --user enable discord-voice-bot` and `loginctl enable-linger`.
+
 ## Configuration
 
 ### Required Environment Variables

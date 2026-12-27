@@ -1,0 +1,11 @@
+[Unit]
+Description=Discord voice bot (installed by scripts/deploy.sh)
+
+[Service]
+WorkingDirectory=%h/.local/share/discord-voice-bot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStartPre=/bin/sh -c 'command -v ffmpeg'
+ExecStart=%h/.local/share/discord-voice-bot/venv/bin/discord-voice-bot
+
+[Install]
+WantedBy=default.target
