@@ -1,5 +1,6 @@
 import dataclasses
 import inspect
+import os
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -10,6 +11,9 @@ from discord_voice_bot.config_manager import ConfigManagerImpl
 from discord_voice_bot.tts_client import TTSClient
 from discord_voice_bot.voice.handler import VoiceHandler as NewVoiceHandler
 from discord_voice_bot.voice_handler import VoiceHandler as OldVoiceHandler
+
+# The live bot's token and settings are in the default secrets file; tests must never use them.
+os.environ["SECRETS_FILE"] = os.devnull
 
 
 @pytest.fixture(autouse=True)

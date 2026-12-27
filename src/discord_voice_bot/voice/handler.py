@@ -75,7 +75,7 @@ class VoiceHandlerInterface(Protocol):
 
     async def make_rate_limited_request(self, api_call: Any, *args: Any, **kwargs: Any) -> Any: ...
 
-    async def add_to_queue(self, message_data: dict[str, Any]) -> None: ...
+    async def add_to_queue(self, message_data: dict[str, Any]) -> bool: ...
 
     async def skip_current(self) -> int: ...
 
@@ -311,14 +311,17 @@ class VoiceHandler(VoiceHandlerInterface):
         """
         return await self.rate_limiter_manager.make_rate_limited_request(api_call, *args, **kwargs)
 
-    async def add_to_queue(self, message_data: dict[str, Any]) -> None:
+    async def add_to_queue(self, message_data: dict[str, Any]) -> bool:
         """Enqueue a synthesis task for TTS playback (deduplicated).
 
         Args:
             message_data: Synthesis payload (text, voice, group id, etc.).
 
+        Returns:
+            True if the message was queued, False if it was dropped.
+
         """
-        await self.queue_manager.add_to_queue(message_data)
+        return await self.queue_manager.add_to_queue(message_data)
 
     async def skip_current(self, group_id: str | None = None) -> int:
         """

@@ -1,6 +1,7 @@
 """Queue management for voice handler."""
 
 import asyncio
+from collections import deque
 from typing import Any
 
 from .queues import PriorityAudioQueue, SynthesisQueue
@@ -17,27 +18,26 @@ class QueueManager:
         - synthesis_queue: SynthesisQueue with a maxsize of 100 for pending synthesis tasks.
         - audio_queue: PriorityAudioQueue for queued audio playback items.
         - current_group_id: Optional[str] tracking the active group; starts as None.
-        - _recent_messages: list[int] used as a sliding-window cache of recent message hashes for deduplication.
+        - _recent_group_ids: the last 100 group IDs, used to drop a message that is delivered twice.
         - _synthesis_lock: asyncio.Lock used to serialize non-blocking insertions into the synthesis queue.
         """
         super().__init__()
         self.synthesis_queue = SynthesisQueue(maxsize=100)
         self.audio_queue = PriorityAudioQueue()
         self.current_group_id: str | None = None
-        self._recent_messages: list[int] = []
+        self._recent_group_ids: deque[str] = deque(maxlen=100)
         self._synthesis_lock = asyncio.Lock()
 
-    async def add_to_queue(self, message_data: dict[str, Any]) -> None:
+    async def add_to_queue(self, message_data: dict[str, Any]) -> bool:
         """
         Add a message's chunks to the synthesis queue, skipping duplicates and honoring queue capacity.
 
-        Expects message_data to contain a "chunks" iterable of text chunks. Also reads (if present) "original_content" to detect duplicates, "user_id", "username", and "group_id". Behavior:
-        - Skips queuing if "chunks" is missing or if the message's content hash was seen recently (deduplication).
-        - Maintains a short (recent) history of message hashes to prevent re-queuing the same content.
+        Expects message_data to contain a "chunks" iterable of text chunks. Also reads (if present) "user_id", "username", and "group_id". Behavior:
+        - Skips queuing if "chunks" is missing or if the same "group_id" was queued recently. The group ID is derived from the Discord message or interaction ID, so repeating the same text is not a duplicate.
         - Respects the synthesis queue's maxsize; if the queue is full the message (or remaining chunks) will not be enqueued.
-        - Enqueues each chunk as a dict containing text, user info, group_id, chunk index/total, and the message hash.
+        - Enqueues each chunk as a dict containing text, user info, group_id, and chunk index/total.
 
-        This method is asynchronous and uses an internal lock to protect the non-blocking enqueue critical section. It does not return a value.
+        This method is asynchronous and uses an internal lock to protect the non-blocking enqueue critical section. Returns True if at least one chunk was queued.
         """
         from loguru import logger
 
@@ -47,20 +47,16 @@ class QueueManager:
         if not message_data.get("chunks"):
             logger.warning("🎤 QUEUE: No 'chunks' key found in message_data - message will not be queued")
             logger.warning(f"🎤 QUEUE: Available keys: {list(message_data.keys())}")
-            return
+            return False
 
         logger.debug(f"🎤 QUEUE: Found {len(message_data['chunks'])} chunks to process")
 
-        # Check for message deduplication
-        message_hash = hash(message_data.get("original_content", ""))
-        if message_hash in self._recent_messages:
-            logger.debug("🎤 QUEUE: Message is duplicate - skipping")
-            return
-
-        # Keep only last 100 message hashes
-        if len(self._recent_messages) > 100:
-            _ = self._recent_messages.pop(0)
-        self._recent_messages.append(message_hash)
+        group_id = message_data.get("group_id", f"msg_{id(message_data)}")
+        if "group_id" in message_data:
+            if group_id in self._recent_group_ids:
+                logger.info(f"🎤 QUEUE: {group_id} was already queued - skipping")
+                return False
+            self._recent_group_ids.append(group_id)
 
         # Check if we have any capacity for chunks
         maxsize = getattr(self.synthesis_queue, "maxsize", 100)
@@ -69,7 +65,7 @@ class QueueManager:
 
         if available_capacity <= 0:
             logger.warning(f"🎤 QUEUE: Synthesis queue is full ({current_size}/{maxsize}) - skipping entire message")
-            return
+            return False
 
         # Warn if we might not fit all chunks
         chunk_count = len(message_data["chunks"])
@@ -85,10 +81,9 @@ class QueueManager:
                     "text": chunk,
                     "user_id": message_data.get("user_id"),
                     "username": message_data.get("username", "Unknown"),
-                    "group_id": message_data.get("group_id", f"msg_{id(message_data)}"),
+                    "group_id": group_id,
                     "chunk_index": i,
                     "total_chunks": chunk_count,
-                    "message_hash": message_hash,
                 }
                 try:
                     self.synthesis_queue.put_nowait(item)
@@ -98,6 +93,7 @@ class QueueManager:
                 logger.debug(f"🎤 QUEUE: Added chunk {i + 1}/{chunk_count} to queue (size={self.synthesis_queue.qsize()}/{maxsize})")
 
         logger.info(f"🎤 QUEUE: Successfully queued message with {len(message_data['chunks'])} chunks from {message_data.get('username', 'Unknown')}")
+        return True
 
     async def skip_current(self) -> int:
         """Skip the current message group."""

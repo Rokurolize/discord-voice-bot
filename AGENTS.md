@@ -23,6 +23,14 @@ use context7 get-library-docs, "context7CompatibleLibraryID": "/rapptz/discord.p
 - `uv run poe type-check`: strict type checking via Pyright.
 - `uv run poe check`: lint + type-check + tests.
 
+## Live Bot (deploying a change)
+- `scripts/deploy.sh`: installs the current checkout as the live bot, restarts it and waits until it has joined the voice channel. Run it from any worktree; the bot does not depend on the checkout afterwards.
+- Token and live settings: `~/.config/discord-voice-bot/secrets.env` (mode 600). It already exists on the owner's machine, so do not ask for the token again, print it, or copy it into a worktree. A worktree needs no `.env`.
+- Keep `SYNC_SLASH_COMMANDS=false` there: another program publishes its own slash commands on the same Discord application.
+- Status and logs: `systemctl --user status discord-voice-bot`, `journalctl --user -u discord-voice-bot`.
+- "Queued" and "synthesized" in the log do not prove a message was heard. Check for `Playback error` after a real message.
+- Do not run a second copy with `uv run discord-voice-bot` while the live bot is up: it would log in with the same token.
+
 ## Coding Style & Naming Conventions
 - Python 3.12; formatter is Ruff (double quotes, spaces, line length 200).
 - Imports sorted by Ruff; prefer `poe format`/`poe fix` before commits.
