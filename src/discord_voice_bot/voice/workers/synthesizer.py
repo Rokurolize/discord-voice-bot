@@ -9,6 +9,7 @@ from loguru import logger
 from ...config import Config
 from ...tts_engine import get_tts_engine
 from ...user_settings import load_user_settings
+from ..audio_cache import AudioCache, AudioKey
 from ..audio_utils import calculate_message_priority, cleanup_file, get_audio_size, validate_wav_format
 
 
@@ -19,13 +20,13 @@ class VoiceHandlerProtocol(Protocol):
     audio_queue: Any  # async queue of AudioItem-compatible tuples
     stats_tracker: Any
 
-    async def add_to_queue(self, message_data: dict[str, Any]) -> None:
+    async def add_to_queue(self, message_data: dict[str, Any]) -> bool:
         """Enqueue a synthesis request for asynchronous processing.
 
         message_data should be a dict describing the synthesis job (commonly includes keys like
         `text`, `group_id`, `chunk_index`, and optionally `user_id` and other metadata). This
         method places the job into the voice handler's synthesis queue so a SynthesizerWorker
-        can consume it and produce audio. The call is asynchronous and does not return a value.
+        can consume it and produce audio. Returns whether the job was queued.
         """
         raise NotImplementedError
 
@@ -71,6 +72,7 @@ class SynthesizerWorker:
         self.max_buffer_size = 50 * 1024 * 1024  # 50MB limit
         self.buffer_size = 0
         self._running = True  # Flag to control the worker loop
+        self._audio_cache = AudioCache()
         self._idle_log_counter = 0
         self._last_idle_log = 0.0
 
@@ -132,11 +134,16 @@ class SynthesizerWorker:
                             engine_name = None
 
                 # Synthesize audio with format validation and timeout protection
+                cache_key = AudioKey(item["text"], speaker_id, engine_name)
                 try:
-                    audio_data = await asyncio.wait_for(
-                        self._tts_engine.synthesize_audio(item["text"], speaker_id=speaker_id, engine_name=engine_name),
-                        timeout=30.0,  # 30 second timeout for TTS synthesis
-                    )
+                    audio_data = self._audio_cache.get(cache_key)
+                    if audio_data:
+                        logger.info(f"Reusing synthesized audio for text: '{item['text'][:50]}...'")
+                    else:
+                        audio_data = await asyncio.wait_for(
+                            self._tts_engine.synthesize_audio(item["text"], speaker_id=speaker_id, engine_name=engine_name),
+                            timeout=30.0,  # 30 second timeout for TTS synthesis
+                        )
                 except TimeoutError:
                     logger.error(f"TTS synthesis timeout for: {item['text'][:50]}...")
                     self.voice_handler.stats_tracker.increment_errors()
@@ -158,6 +165,8 @@ class SynthesizerWorker:
                         self.voice_handler.stats_tracker.increment_errors()
                         consecutive_errors += 1
                         continue
+
+                    self._audio_cache.put(cache_key, audio_data)
 
                     # Save to temporary file
                     audio_path = await self._create_temp_audio_file(audio_data)

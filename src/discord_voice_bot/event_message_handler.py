@@ -65,7 +65,9 @@ class MessageHandler:
             if hasattr(self.bot, "voice_handler") and self.bot.voice_handler:  # type: ignore
                 logger.debug("🔴 Voice handler found, attempting to queue message")
                 try:
-                    await self.bot.voice_handler.add_to_queue(processed_message)  # type: ignore
+                    if not await self.bot.voice_handler.add_to_queue(processed_message):  # type: ignore
+                        logger.info(f"TTS message {message.id} was not queued")
+                        return
                     current_count = self.bot.stats.get("messages_processed", 0)  # type: ignore
                     self.bot.stats["messages_processed"] = int(current_count if current_count is not None else 0) + 1  # type: ignore
                     logger.debug(f"✅ STEP 4 COMPLETED: Successfully queued TTS message from {message.author.display_name}")
