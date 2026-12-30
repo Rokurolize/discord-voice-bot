@@ -21,6 +21,9 @@ class VoiceConnectionManager:
         self.voice_gateway = None
         self.target_channel: discord.VoiceChannel | discord.StageChannel | None = None
         self.connection_state = "DISCONNECTED"
+        # Incremented on every successful fresh connection; identifies a
+        # connection so observers can tell one loss from the next.
+        self._connection_generation: int = 0
         self._last_connection_attempt = 0.0
         self._reconnection_cooldown = 5  # seconds
 
@@ -76,6 +79,11 @@ class VoiceConnectionManager:
 
             logger.info(f"📍 TARGET CHANNEL INFO - Name: {channel.name}, Type: {type(channel).__name__}, Guild: {channel.guild.name}")
 
+            # Reconcile discord.py's per-guild voice client registry first:
+            # a dropped connection can leave a dead client registered, which
+            # makes channel.connect() fail with "Already connected".
+            await self._reconcile_guild_voice_client(channel)
+
             # Check current connection status
             if self.is_connected():
                 current_channel_id = getattr(self.voice_client.channel, "id", None) if self.voice_client else None
@@ -99,6 +107,7 @@ class VoiceConnectionManager:
             # Fresh connection attempt
             logger.info(f"🔗 ESTABLISHING NEW CONNECTION - Connecting to {channel.name}")
             self.voice_client = await channel.connect()
+            self._connection_generation += 1
             logger.info(f"✅ CONNECTION SUCCESSFUL - Connected to voice channel: {channel.name}")
 
             # Initialize voice gateway manager
@@ -133,6 +142,45 @@ class VoiceConnectionManager:
             logger.error(f"❌ CRITICAL CONNECTION FAILURE - Failed to connect to voice channel {channel_id}: {e}")
             await self.cleanup_voice_client()
             return False
+
+    async def _reconcile_guild_voice_client(self, channel: discord.VoiceChannel | discord.StageChannel) -> None:
+        """Clear or adopt the voice client discord.py has registered for the guild.
+
+        discord.py tracks one voice client per guild independently of this
+        manager. When a connection drops without a clean disconnect, the dead
+        client stays registered and `channel.connect()` raises "Already
+        connected to a voice channel" on every retry. Before connecting,
+        reconcile that registry with our own state: force-disconnect a dead
+        registration, or adopt a live one we lost track of.
+        """
+        guild = getattr(channel, "guild", None)
+        guild_voice_client = getattr(guild, "voice_client", None) if guild is not None else None
+        if guild_voice_client is None:
+            return
+
+        if guild_voice_client is self.voice_client:
+            if not self.is_connected():
+                await self.cleanup_voice_client()
+            return
+
+        try:
+            registered_alive = bool(guild_voice_client.is_connected())
+        except Exception:
+            registered_alive = False
+
+        if registered_alive:
+            logger.info("🔄 Adopting live voice client already registered for this guild")
+            self.voice_client = guild_voice_client
+            from .gateway import VoiceGatewayManager
+
+            self.voice_gateway = VoiceGatewayManager(guild_voice_client)
+            return
+
+        logger.warning("⚠️ Clearing stale voice client registered for this guild before reconnecting")
+        try:
+            await guild_voice_client.disconnect(force=True)
+        except Exception as e:
+            logger.warning(f"⚠️ Failed to clear stale voice client: {e}")
 
     async def handle_voice_server_update(self, payload: dict[str, Any]) -> None:
         """Handle VOICE_SERVER_UPDATE event."""
@@ -194,7 +242,16 @@ class VoiceConnectionManager:
                 except Exception as e:
                     logger.warning(f"⚠️ Error during graceful disconnect: {e}")
             else:
-                logger.debug("ℹ️ Voice client was already disconnected")
+                # A dead client can stay registered with the guild; force a
+                # disconnect so discord.py unregisters it and a later
+                # channel.connect() does not fail as "already connected".
+                logger.debug("ℹ️ Voice client was already disconnected; forcing disconnect to clear its guild registration")
+                try:
+                    await asyncio.wait_for(self.voice_client.disconnect(force=True), timeout=5.0)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:
+                    logger.warning(f"⚠️ Error during forced disconnect of stale voice client: {e}")
         except asyncio.CancelledError:
             # Preserve cooperative cancellation
             raise
@@ -225,7 +282,7 @@ class VoiceConnectionManager:
         except Exception:
             pass
 
-        return {"connected": connected, "channel_name": channel_name, "channel_id": channel_id, "connection_state": self.connection_state}
+        return {"connected": connected, "channel_name": channel_name, "channel_id": channel_id, "connection_state": self.connection_state, "connection_generation": self._connection_generation}
 
     @property
     def last_connection_attempt(self) -> float:
