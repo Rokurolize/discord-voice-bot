@@ -396,6 +396,7 @@ class VoiceHandler(VoiceHandlerInterface):
             "messages_skipped": stats["messages_skipped"],
             "errors": stats["errors"],
             "connection_state": connection_info["connection_state"],
+            "connection_generation": connection_info.get("connection_generation"),
             "is_playing": self._is_playing_flag,
             "max_queue_size": getattr(self.queue_manager.synthesis_queue, "maxsize", 50),
         }
