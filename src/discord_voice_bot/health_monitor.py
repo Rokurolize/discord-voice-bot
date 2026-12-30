@@ -67,6 +67,9 @@ class HealthMonitor:
         self._start_ts: float = time.time()
         # Debounce map for repeated warnings
         self._warn_last: dict[str, float] = {}
+        # Identities of connection losses already counted: one loss counts once
+        self._counted_loss_generations: set[int] = set()
+        self._loss_episode_open: bool = False
         # One-time log flags
         self._permission_scan_started: bool = False
         self._critical_perm_checks_started: bool = False
@@ -127,8 +130,16 @@ class HealthMonitor:
 
         logger.info("🛑 Health monitoring system stopped")
 
-    def record_disconnection(self, reason: str = "Unknown") -> None:
-        """Record a voice disconnection event."""
+    def record_disconnection(self, reason: str = "Unknown", connection_generation: int | None = None) -> None:
+        """Record a voice disconnection event.
+
+        When `connection_generation` identifies the lost connection, repeat reports of that same loss are ignored: one loss counts exactly once, no matter how many times it is observed.
+        """
+        if connection_generation is not None:
+            if connection_generation in self._counted_loss_generations:
+                logger.debug(f"🔌 Duplicate report of the generation {connection_generation} connection loss ignored")
+                return
+            self._counted_loss_generations.add(connection_generation)
         now = time.time()
         failure = FailureRecord(timestamp=now, failure_type="voice_disconnection", details=reason)
         self.status.recent_failures.append(failure)
@@ -146,6 +157,18 @@ class HealthMonitor:
                     self._trigger_termination(f"Too many voice disconnections: {data['count']} in {data['window']}s window")
 
         logger.warning(f"🔌 Voice disconnection recorded: {reason} (Total: {self.status.failure_count})")
+
+    def _record_observed_connection_loss(self, status: dict[str, Any]) -> None:
+        """Record a connection loss observed by a health-check poll, once per loss.
+
+        Polls observe state, not events: while a connection stays down, every poll sees the same loss. Prefer the connection generation reported by the voice handler; when none is reported, count only the first poll of each disconnected episode.
+        """
+        generation = status.get("connection_generation")
+        if isinstance(generation, int) and generation > 0:
+            self.record_disconnection("Health check detected disconnection", connection_generation=generation)
+        elif not self._loss_episode_open:
+            self._loss_episode_open = True
+            self.record_disconnection("Health check detected disconnection")
 
     def record_api_failure(self) -> None:
         """Record a TTS API failure."""
@@ -302,9 +325,11 @@ class HealthMonitor:
 
         if not status.get("connected", False):
             issues.append("Voice connection lost")
-            self.record_disconnection("Health check detected disconnection")
-        elif not status.get("audio_playback_ready", True):
-            issues.append("Audio playback not ready")
+            self._record_observed_connection_loss(status)
+        else:
+            self._loss_episode_open = False
+            if not status.get("audio_playback_ready", True):
+                issues.append("Audio playback not ready")
 
         return (len(issues) == 0), issues
 

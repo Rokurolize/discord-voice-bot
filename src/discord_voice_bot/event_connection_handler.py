@@ -1,7 +1,7 @@
 """Connection handling for event handler."""
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import discord
 from loguru import logger
@@ -41,9 +41,11 @@ class ConnectionHandler:
             if before.channel and not after.channel:
                 logger.warning(f"⚠️ VOICE DISCONNECTION DETECTED - Bot was disconnected from {before_channel_name} (ID: {before.channel.id})")
 
-                # Report disconnection to health monitor
+                # Report disconnection to health monitor, tagged with the lost
+                # connection's generation so health-check polls that keep
+                # observing the same loss do not count it again.
                 if hasattr(self.bot, "health_monitor") and self.bot.health_monitor:
-                    self.bot.health_monitor.record_disconnection(f"Disconnected from {before_channel_name}")
+                    self.bot.health_monitor.record_disconnection(f"Disconnected from {before_channel_name}", connection_generation=self._lost_connection_generation())
 
                 # Check if we're already attempting reconnection
                 if self._voice_state_updating:
@@ -80,6 +82,22 @@ class ConnectionHandler:
         except Exception as e:
             logger.error(f"💥 CRITICAL ERROR handling voice state update: {e!s}")
             self._voice_state_updating = False  # Reset flag on error
+
+    def _lost_connection_generation(self) -> int | None:
+        """Return the generation of the connection that was just lost, if known."""
+        voice_handler = getattr(self.bot, "voice_handler", None)
+        get_status = getattr(voice_handler, "get_status", None)
+        if not callable(get_status):
+            return None
+        try:
+            status = get_status()
+        except Exception:
+            return None
+        if isinstance(status, dict):
+            generation = cast("dict[str, Any]", status).get("connection_generation")
+            if isinstance(generation, int) and generation > 0:
+                return generation
+        return None
 
     async def handle_disconnect(self) -> None:
         """Handle bot disconnect."""
